@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timeline film maker</title>
+<meta name="claude:search" content="A tool that turns a Google Maps Timeline export into a short travel video. You add the Timeline file, choose dates, hide places such as home or work, pick a look, and save an MP4 made inside the browser with nothing uploaded. Dark night-map page with a phone-shaped preview beside numbered steps. Also called a travel timeline animation, route video or year-in-travel reel maker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;600;700;800&family=Big+Shoulders+Display:wght@700;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* One visual world: a night map. Steps run down the left like stops on a route line; the film plays in a phone-shaped screen on the right. */
+  --bg: #080d1c;
+  --panel: #0f1730;
+  --line: #24315a;
+  --ink: #eaf0fb;
+  --muted: #94a2c4;
+  --route: #40c4ff;
+  --go: #ffb347;
+  --bad: #ff8a80;
+  --display: "Big Shoulders Display", "Arial Narrow", Impact, sans-serif;
+  --body: "Albert Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 400 16px/1.5 var(--body); -webkit-text-size-adjust: 100%; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 20px 20px 56px; }
+a { color: var(--route); }
+h1, h2, h3 { font-family: var(--display); font-weight: 900; text-transform: uppercase; letter-spacing: .01em; line-height: .98; margin: 0; text-wrap: balance; }
+
+.mast { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.mark { font: 900 26px/1 var(--display); letter-spacing: .06em; }
+.mark b { color: var(--route); font-weight: 900; }
+.tag { color: var(--muted); font-size: 14px; }
+
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 28px; }
+@media (min-width: 940px) {
+  .grid { grid-template-columns: minmax(0, 1fr) 372px; grid-template-areas: "intro stage" "steps stage"; column-gap: 48px; }
+  .intro { grid-area: intro; } .steps { grid-area: steps; }
+  .stage { grid-area: stage; position: sticky; top: 16px; align-self: start; }
+}
+
+.intro h1 { font-size: clamp(44px, 7.4vw, 84px); }
+.intro h1 em { font-style: normal; color: var(--route); }
+.intro p { max-width: 58ch; margin: 16px 0 0; color: var(--muted); font-size: 17px; }
+.intro p strong { color: var(--ink); font-weight: 600; }
+
+/* the film screen */
+.stage { display: flex; flex-direction: column; gap: 12px; align-items: center; min-width: 0; }
+.phone { position: relative; width: 100%; max-width: 340px; padding: 9px; border-radius: 34px; background: #050912; border: 1px solid var(--line); box-shadow: 0 30px 60px -30px rgba(64, 196, 255, .35); }
+.stage[data-shape="11"] .phone, .stage[data-shape="45"] .phone { border-radius: 26px; }
+#screen { display: block; width: 100%; height: auto; aspect-ratio: 1080 / 1920; border-radius: 26px; background: #070c1c; }
+.stage[data-shape="11"] #screen, .stage[data-shape="45"] #screen { border-radius: 18px; }
+#empty { position: absolute; inset: 9px; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); border-radius: 26px; background: rgba(7, 12, 28, .9); }
+.transport { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 340px; }
+.transport input[type=range] { flex: 1; min-width: 0; accent-color: var(--route); }
+#clock { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; min-width: 76px; text-align: right; }
+
+/* steps as stops on a route */
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.stop { position: relative; padding: 0 0 34px 58px; min-width: 0; }
+.stop::before { content: ""; position: absolute; left: 19px; top: 8px; bottom: -8px; width: 4px; border-radius: 2px; background: var(--route); opacity: .85; }
+.stop:last-child::before { bottom: 34px; background: linear-gradient(var(--route), rgba(64, 196, 255, 0)); }
+.num { position: absolute; left: 0; top: -2px; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; background: var(--bg); border: 4px solid var(--route); font: 900 22px/1 var(--display); }
+.stop h2 { font-size: 34px; padding-top: 4px; }
+.stop > p, .stop .lede { color: var(--muted); margin: 8px 0 0; max-width: 62ch; }
+.body { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.drop { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; border-style: dashed; border-width: 2px; }
+.drop.is-over { border-color: var(--go); background: #18213f; }
+.drop strong { font-size: 18px; }
+.filebtn { position: relative; display: inline-flex; }
+.filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.filebtn input:focus-visible + span { outline: 3px solid var(--route); outline-offset: 3px; }
+.btn, .filebtn span { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: var(--go); color: #1b1203; font: 800 16px/1 var(--body); cursor: pointer; }
+.btn.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 600; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.big { min-height: 56px; padding: 0 30px; font: 900 26px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; }
+.chip { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: 600 14px/1 var(--body); cursor: pointer; }
+.chip:hover, .btn.quiet:hover { border-color: var(--route); }
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, canvas:focus-visible { outline: 3px solid var(--route); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.msg { margin: 0; color: var(--muted); font-size: 14px; min-height: 1em; }
+.msg.is-error { color: var(--bad); }
+#source_note.is-example { color: var(--go); }
+
+details { border-top: 1px solid var(--line); padding: 10px 0 0; }
+details + details { margin-top: 10px; }
+summary { cursor: pointer; font-weight: 700; }
+details ol { margin: 8px 0 4px; padding-left: 22px; color: var(--muted); }
+details p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field > span, .legend { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+input[type=text], input[type=date], select { width: 100%; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: #0a1126; color: var(--ink); font: 400 16px var(--body); }
+.readout { font: 900 30px/1.05 var(--display); text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.readout small { display: block; margin-top: 6px; font: 400 14px/1.3 var(--body); text-transform: none; color: var(--muted); }
+.checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 18px; }
+.check, .spot label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.check input, .spot input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--route); flex: none; }
+.spot { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
+.spot:first-child { border-top: 0; padding-top: 0; }
+.spot label { flex: 1 1 220px; min-width: 0; }
+.spot select { width: auto; flex: none; }
+.names { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 16px; }
+.namerow { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.namerow input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--route); flex: none; }
+.namerow input[type=text] { min-height: 40px; }
+ul.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+ul.plain li { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; color: var(--muted); font-size: 15px; }
+.mapbox { position: relative; }
+#overview { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; border-radius: 12px; border: 1px solid var(--line); touch-action: none; cursor: crosshair; }
+.mapbtns { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.mapbtns button { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: rgba(8, 13, 28, .88); color: var(--ink); font: 700 18px/1 var(--body); cursor: pointer; }
+.mapbtns button.wide { font-size: 12px; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+.key i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.themes { display: flex; flex-wrap: wrap; gap: 10px; }
+.themes label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 10px; border-radius: 10px; border: 1px solid var(--line); cursor: pointer; }
+.themes input { accent-color: var(--route); }
+.sw { width: 26px; height: 26px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, .25); }
+progress { width: 100%; height: 12px; accent-color: var(--route); }
+#film { display: block; width: 100%; max-width: 300px; border-radius: 14px; border: 1px solid var(--line); background: #000; }
+.foot { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; max-width: 80ch; }
+[hidden] { display: none !important; }
+@media (max-width: 480px) { .stop { padding-left: 50px; } .stop h2 { font-size: 30px; } .wrap { padding: 16px 16px 48px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="mast">
+    <span class="mark">TIMELINE<b>FILM</b></span>
+    <span class="tag">Runs in your browser. Your file is never uploaded.</span>
+  </header>
+
+  <main class="grid">
+    <section class="intro">
+      <h1>Your travels, drawn on the map as a <em>short film</em></h1>
+      <p>Add the Timeline file from Google Maps, choose the dates, hide the places you want to keep private, and save a video for Reels, Stories or Shorts. <strong>The file is read on this device only.</strong></p>
+      <p id="load_msg" class="msg">Loading the map…</p>
+    </section>
+
+    <aside class="stage" id="stage" data-shape="916" aria-label="Film preview">
+      <div class="phone">
+        <canvas id="screen" width="540" height="960" role="img" aria-label="Preview of the travel film"></canvas>
+        <div id="empty" hidden>No movement was recorded in these dates. Pick a wider range in step 2.</div>
+      </div>
+      <div class="transport">
+        <button class="btn quiet" id="play" type="button" aria-pressed="false">Play</button>
+        <input type="range" id="scrub" min="0" max="899" value="0" aria-label="Position in the film">
+        <span id="clock">0.0 / 30 s</span>
+      </div>
+    </aside>
+
+    <ol class="steps">
+      <li class="stop">
+        <span class="num" aria-hidden="true">1</span>
+        <h2>Add your Timeline file</h2>
+        <p class="lede">Google keeps Timeline on your phone, not in your Google account, so no website can read it with a sign-in. You export one file from the phone and open it here.</p>
+        <div class="body">
+          <div class="card drop" id="drop">
+            <strong>Drop Timeline.json here</strong>
+            <label class="filebtn"><input type="file" id="file" accept=".json,application/json" multiple><span>Choose the file</span></label>
+            <p class="msg" id="file_msg" role="status"></p>
+            <div class="row">
+              <p class="msg" id="source_note" role="status"></p>
+              <button class="chip" id="back_example" type="button" hidden>Back to the example</button>
+            </div>
+          </div>
+          <div class="card">
+            <details open>
+              <summary>Get the file on Android</summary>
+              <ol>
+                <li>Open <b>Settings</b>, then <b>Location</b>.</li>
+                <li>Tap <b>Location services</b>, then <b>Timeline</b>.</li>
+                <li>Tap <b>Export Timeline data</b> and confirm with your screen lock.</li>
+                <li>Save <b>Timeline.json</b> (Downloads is fine), then choose it above.</li>
+              </ol>
+              <p>Menu names vary a little between phone makers. Searching Settings for “Timeline” finds it.</p>
+            </details>
+            <details>
+              <summary>Get the file on iPhone</summary>
+              <ol>
+                <li>Open <b>Google Maps</b> and tap your profile picture.</li>
+                <li>Tap <b>Your Timeline</b>.</li>
+                <li>Tap the three dots, then <b>Location and privacy settings</b>.</li>
+                <li>Tap <b>Export Timeline data</b>, save it to Files, then choose it above.</li>
+              </ol>
+            </details>
+            <details>
+              <summary>Older Google Takeout files and missing months</summary>
+              <p>Files from an older Google Takeout work too: <b>Records.json</b>, or the monthly files inside <b>Semantic Location History</b>. Choose several files at once and they are joined into one timeline.</p>
+              <p>A phone only holds what it recorded itself. After changing phones, earlier months appear only if you restored a Timeline backup in Google Maps, or if you also add the export from the old phone.</p>
+            </details>
+          </div>
+        </div>
+      </li>
+
+      <li class="stop">
+        <span class="num" aria-hidden="true">2</span>
+        <h2>Choose the dates</h2>
+        <div class="body">
+          <div class="card">
+            <div class="legend">Your file covers</div>
+            <div class="readout"><span id="covers">…</span><small id="covers_days"></small></div>
+          </div>
+          <div class="fields">
+            <label class="field"><span>From</span><input type="date" id="f_from"></label>
+            <label class="field"><span>To</span><input type="date" id="f_to"></label>
+          </div>
+          <div class="row" id="chips"></div>
+          <div class="card" id="trips_wrap" hidden>
+            <div class="legend" style="margin-bottom:10px">Trips found in the file</div>
+            <ul class="plain" id="trips"></ul>
+          </div>
+          <p class="msg" id="sel_stats" role="status"></p>
+        </div>
+      </li>
+
+      <li class="stop">
+        <span class="num" aria-hidden="true">3</span>
+        <h2>Hide what is private</h2>
+        <p class="lede">A route map shows where lines begin and end, which is usually your front door. Hidden areas are cut out of the film completely.</p>
+        <div class="body">
+          <div class="card" id="spots"></div>
+          <div class="mapbox">
+            <canvas id="overview" width="900" height="562" tabindex="0" role="img" aria-label="Map of the selected route. Tap to hide an area."></canvas>
+            <div class="mapbtns">
+              <button type="button" id="ov_in" aria-label="Zoom in">+</button>
+              <button type="button" id="ov_out" aria-label="Zoom out">−</button>
+              <button type="button" id="ov_fit" class="wide" aria-label="Show the whole route">Fit</button>
+            </div>
+          </div>
+          <div class="key"><span><i style="background:#40c4ff"></i>shown in the film</span><span><i style="background:#ffb347"></i>hidden</span></div>
+          <div class="fields">
+            <label class="field"><span>Tapping the map hides</span>
+              <select id="z_tap"><option value="2">a circle of 2 km</option><option value="5" selected>a circle of 5 km</option><option value="10">a circle of 10 km</option><option value="25">a circle of 25 km</option></select>
+            </label>
+            <label class="field"><span>Closest the camera goes</span>
+              <select id="z_min"><option value="25">Neighbourhood: 25 km across</option><option value="70" selected>City: 70 km across</option><option value="200">Region: 200 km across</option><option value="600">Country: 600 km across</option></select>
+            </label>
+          </div>
+          <ul class="plain" id="custom_list"></ul>
+          <p class="msg" id="hide_note" role="status"></p>
+          <label class="check"><input type="checkbox" id="t_names" checked><span>Name the towns and cities I stopped in</span></label>
+          <div class="card" id="names_wrap" hidden>
+            <div class="legend" style="margin-bottom:10px">Names in the film: untick to leave one out, or fix its spelling</div>
+            <div class="names" id="names"></div>
+          </div>
+        </div>
+      </li>
+
+      <li class="stop">
+        <span class="num" aria-hidden="true">4</span>
+        <h2>Choose the look</h2>
+        <div class="body">
+          <div class="fields">
+            <label class="field"><span>Title</span><input type="text" id="o_title" value="My travel timeline" maxlength="34" autocomplete="off"></label>
+            <label class="field"><span>Big label</span><input type="text" id="o_big" maxlength="9" placeholder="2026" autocomplete="off"></label>
+          </div>
+          <div>
+            <div class="legend" style="margin-bottom:8px">Map style</div>
+            <div class="themes">
+              <label><input type="radio" name="o_theme" id="th_night" value="night" checked><span class="sw" style="background:linear-gradient(135deg,#151e35 55%,#40c4ff 55%)"></span>Night</label>
+              <label><input type="radio" name="o_theme" id="th_ember" value="ember"><span class="sw" style="background:linear-gradient(135deg,#26172d 55%,#ff9d4d 55%)"></span>Ember</label>
+              <label><input type="radio" name="o_theme" id="th_paper" value="paper"><span class="sw" style="background:linear-gradient(135deg,#f5eede 55%,#c8402c 55%)"></span>Paper</label>
+            </div>
+          </div>
+          <div class="fields">
+            <label class="field"><span>Shape</span>
+              <select id="o_shape"><option value="916" selected>Tall 9:16 (Reels, Stories, Shorts)</option><option value="45">Portrait 4:5 (feed post)</option><option value="11">Square 1:1</option></select>
+            </label>
+            <label class="field"><span>Length</span>
+              <select id="o_len"><option value="20">20 seconds</option><option value="30" selected>30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select>
+            </label>
+            <label class="field"><span>Quality</span>
+              <select id="o_quality"><option value="1080" selected>Full HD (1080 wide)</option><option value="720">Smaller and faster (720 wide)</option></select>
+            </label>
+            <label class="field"><span>Distances in</span>
+              <select id="o_units"><option value="km" selected>Kilometres</option><option value="mi">Miles</option></select>
+            </label>
+          </div>
+          <div class="checks">
+            <label class="check"><input type="checkbox" id="t_date" checked><span>Show the date as it runs</span></label>
+            <label class="check"><input type="checkbox" id="t_counters" checked><span>Show running distance and town count</span></label>
+            <label class="check"><input type="checkbox" id="t_card" checked><span>End with a summary of totals</span></label>
+            <label class="check"><input type="checkbox" id="t_modes" checked><span>Include “how I moved” in the summary</span></label>
+            <label class="check"><input type="checkbox" id="t_context" checked><span>Show big cities nearby for orientation</span></label>
+          </div>
+        </div>
+      </li>
+
+      <li class="stop">
+        <span class="num" aria-hidden="true">5</span>
+        <h2>Make the film</h2>
+        <p class="lede">The video is built frame by frame on this device. It takes roughly as long as the film itself, longer on a phone. Keep this tab open while it works.</p>
+        <div class="body">
+          <div class="row">
+            <button class="btn big" id="make" type="button">Make the video</button>
+            <button class="btn quiet" id="cancel" type="button" hidden>Stop</button>
+          </div>
+          <div id="progress_wrap" hidden>
+            <progress id="progress" max="1" value="0" aria-label="Progress"></progress>
+            <p class="msg" id="progress_txt" role="status"></p>
+          </div>
+          <p class="msg" id="make_msg" role="status"></p>
+          <div class="card" id="result" hidden>
+            <div class="row" style="align-items:flex-start">
+              <video id="film" controls playsinline muted></video>
+              <div style="display:flex;flex-direction:column;gap:12px;flex:1 1 220px;min-width:0">
+                <div class="legend">Your film is ready</div>
+                <p class="msg" id="film_facts"></p>
+                <div class="row">
+                  <button class="btn" id="save" type="button">Save the video</button>
+                  <button class="btn quiet" id="save_still" type="button">Save the end picture</button>
+                </div>
+                <p class="msg" id="save_msg" role="status"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </li>
+    </ol>
+  </main>
+
+  <footer class="foot">
+    Map shapes come from Natural Earth (public domain). Place names come from GeoNames (CC BY 4.0). Video files are written with mp4-muxer (MIT). The page loads those, its fonts and nothing else; it has no server of its own to send your file to.
+  </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.min.js"></script>
+<script src="app.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+*.log
+*.bak*
+__pycache__/
+*.pyc
+out/
+build/
+*.keystore
+Timeline*.json
+.env
